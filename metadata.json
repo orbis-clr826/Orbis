@@ -1,0 +1,6 @@
+{
+  "name": "Orbis — Intercambio de Criptomonedas",
+  "description": "Plataforma en español para intercambiar monedas virtuales como Bitcoin, Ethereum y Solana con cotizaciones en tiempo real, órdenes límite y seguimiento de portafolio.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

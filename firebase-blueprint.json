@@ -1,0 +1,222 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private user account profile, preferences, suspension state, and blocked user list.",
+      "type": "object",
+      "properties": {
+        "uid": {"type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$"},
+        "displayName": {"type": "string", "minLength": 1, "maxLength": 120},
+        "photoURL": {"type": "string", "maxLength": 500},
+        "country": {"type": "string", "maxLength": 80},
+        "bio": {"type": "string", "maxLength": 300},
+        "preferredCurrency": {"type": "string", "enum": ["USD", "EUR"]},
+        "walletInitialized": {"type": "boolean"},
+        "isSuspended": {"type": "boolean"},
+        "blockedUserIds": {"type": "array"},
+        "createdAt": {"type": "string", "format": "date-time"},
+        "updatedAt": {"type": "string", "format": "date-time"}
+      },
+      "required": ["uid", "displayName", "preferredCurrency", "walletInitialized", "createdAt", "updatedAt"]
+    },
+    "PublicProfile": {
+      "title": "PublicProfile",
+      "description": "Public non-PII reputation profile visible to other marketplace participants.",
+      "type": "object",
+      "properties": {
+        "uid": {"type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$"},
+        "displayName": {"type": "string", "minLength": 1, "maxLength": 80},
+        "country": {"type": "string", "maxLength": 80},
+        "bio": {"type": "string", "maxLength": 240},
+        "ratingSum": {"type": "number"},
+        "ratingCount": {"type": "number"},
+        "completedTrades": {"type": "number"},
+        "isSuspended": {"type": "boolean"},
+        "createdAt": {"type": "string", "format": "date-time"},
+        "updatedAt": {"type": "string", "format": "date-time"}
+      },
+      "required": ["uid", "displayName", "ratingSum", "ratingCount", "completedTrades", "isSuspended", "createdAt", "updatedAt"]
+    },
+    "Balance": {
+      "title": "Balance",
+      "description": "Virtual practice wallet balance for a single supported asset.",
+      "type": "object",
+      "properties": {
+        "symbol": {"type": "string", "enum": ["BTC", "ETH", "BNB", "SOL", "USDC", "POL", "XRP", "ADA", "LINK", "DOT"]},
+        "ownerId": {"type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$"},
+        "amount": {"type": "number"},
+        "updatedAt": {"type": "string", "format": "date-time"}
+      },
+      "required": ["symbol", "ownerId", "amount", "updatedAt"]
+    },
+    "Transaction": {
+      "title": "Transaction",
+      "description": "Immutable virtual ledger entry.",
+      "type": "object",
+      "properties": {
+        "txId": {"type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$"},
+        "ownerId": {"type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$"},
+        "type": {"type": "string", "enum": ["swap", "deposit", "limit_fill", "limit_cancel"]},
+        "fromSymbol": {"type": "string", "enum": ["BTC", "ETH", "BNB", "SOL", "USDC", "POL", "XRP", "ADA", "LINK", "DOT", "VIRTUAL"]},
+        "fromAmount": {"type": "number"},
+        "toSymbol": {"type": "string", "enum": ["BTC", "ETH", "BNB", "SOL", "USDC", "POL", "XRP", "ADA", "LINK", "DOT"]},
+        "toAmount": {"type": "number"},
+        "rate": {"type": "number"},
+        "feeUsd": {"type": "number"},
+        "createdAt": {"type": "string", "format": "date-time"}
+      },
+      "required": ["txId", "ownerId", "type", "fromSymbol", "fromAmount", "toSymbol", "toAmount", "rate", "feeUsd", "createdAt"]
+    },
+    "LimitOrder": {
+      "title": "LimitOrder",
+      "description": "User virtual limit swap order with terminal state locking.",
+      "type": "object",
+      "properties": {
+        "orderId": {"type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$"},
+        "ownerId": {"type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$"},
+        "fromSymbol": {"type": "string", "enum": ["BTC", "ETH", "BNB", "SOL", "USDC", "POL", "XRP", "ADA", "LINK", "DOT"]},
+        "fromAmount": {"type": "number"},
+        "toSymbol": {"type": "string", "enum": ["BTC", "ETH", "BNB", "SOL", "USDC", "POL", "XRP", "ADA", "LINK", "DOT"]},
+        "targetRate": {"type": "number"},
+        "estimatedToAmount": {"type": "number"},
+        "status": {"type": "string", "enum": ["open", "filled", "cancelled"]},
+        "createdAt": {"type": "string", "format": "date-time"},
+        "updatedAt": {"type": "string", "format": "date-time"}
+      },
+      "required": ["orderId", "ownerId", "fromSymbol", "fromAmount", "toSymbol", "targetRate", "estimatedToAmount", "status", "createdAt", "updatedAt"]
+    },
+    "ConnectedWallet": {
+      "title": "ConnectedWallet",
+      "description": "External public wallet address linked by user.",
+      "type": "object",
+      "properties": {
+        "walletId": {"type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$"},
+        "ownerId": {"type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$"},
+        "network": {"type": "string", "enum": ["ethereum", "bsc", "polygon", "bitcoin", "solana"]},
+        "address": {"type": "string", "minLength": 20, "maxLength": 120},
+        "label": {"type": "string", "minLength": 1, "maxLength": 60},
+        "providerName": {"type": "string", "minLength": 1, "maxLength": 60},
+        "connectionType": {"type": "string", "enum": ["injected", "manual"]},
+        "createdAt": {"type": "string", "format": "date-time"},
+        "updatedAt": {"type": "string", "format": "date-time"}
+      },
+      "required": ["walletId", "ownerId", "network", "address", "label", "providerName", "connectionType", "createdAt", "updatedAt"]
+    },
+    "P2pOffer": {
+      "title": "P2pOffer",
+      "description": "Public P2P swap offer with terms, commission snapshot, risk flag, and on-chain tx verification status.",
+      "type": "object",
+      "properties": {
+        "offerId": {"type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$"},
+        "creatorId": {"type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$"},
+        "creatorLabel": {"type": "string", "minLength": 1, "maxLength": 60},
+        "offerSymbol": {"type": "string", "enum": ["BTC", "ETH", "BNB", "POL", "SOL", "USDC"]},
+        "offerAmount": {"type": "number"},
+        "offerNetwork": {"type": "string", "enum": ["ethereum", "bsc", "polygon", "bitcoin", "solana"]},
+        "creatorWallet": {"type": "string", "minLength": 20, "maxLength": 120},
+        "wantSymbol": {"type": "string", "enum": ["BTC", "ETH", "BNB", "POL", "SOL", "USDC"]},
+        "wantAmount": {"type": "number"},
+        "wantNetwork": {"type": "string", "enum": ["ethereum", "bsc", "polygon", "bitcoin", "solana"]},
+        "creatorReceiveWallet": {"type": "string", "minLength": 20, "maxLength": 120},
+        "exchangeRate": {"type": "number"},
+        "terms": {"type": "string", "maxLength": 500},
+        "feeBps": {"type": "number"},
+        "isFeatured": {"type": "boolean"},
+        "suspiciousFlag": {"type": "boolean"},
+        "suspiciousReason": {"type": "string", "maxLength": 200},
+        "status": {"type": "string", "enum": ["open", "escrow_pending", "completed", "cancelled", "disputed"]},
+        "counterpartyId": {"type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$"},
+        "counterpartyLabel": {"type": "string", "minLength": 1, "maxLength": 60},
+        "counterpartyWallet": {"type": "string", "minLength": 20, "maxLength": 120},
+        "counterpartyReceiveWallet": {"type": "string", "minLength": 20, "maxLength": 120},
+        "creatorTxHash": {"type": "string", "maxLength": 120},
+        "counterpartyTxHash": {"type": "string", "maxLength": 120},
+        "creatorTxVerified": {"type": "boolean"},
+        "counterpartyTxVerified": {"type": "boolean"},
+        "createdAt": {"type": "string", "format": "date-time"},
+        "updatedAt": {"type": "string", "format": "date-time"}
+      },
+      "required": ["offerId", "creatorId", "creatorLabel", "offerSymbol", "offerAmount", "offerNetwork", "creatorWallet", "wantSymbol", "wantAmount", "wantNetwork", "creatorReceiveWallet", "exchangeRate", "terms", "feeBps", "isFeatured", "suspiciousFlag", "status", "createdAt", "updatedAt"]
+    },
+    "Proposal": {
+      "title": "Proposal",
+      "description": "Counter-proposal sent by another user to negotiate an open P2P offer.",
+      "type": "object",
+      "properties": {
+        "proposalId": {"type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$"},
+        "offerId": {"type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$"},
+        "proposerId": {"type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$"},
+        "proposerLabel": {"type": "string", "minLength": 1, "maxLength": 60},
+        "proposerWallet": {"type": "string", "minLength": 20, "maxLength": 120},
+        "proposerReceiveWallet": {"type": "string", "minLength": 20, "maxLength": 120},
+        "proposedWantAmount": {"type": "number"},
+        "message": {"type": "string", "maxLength": 300},
+        "status": {"type": "string", "enum": ["open", "accepted", "rejected"]},
+        "createdAt": {"type": "string", "format": "date-time"},
+        "updatedAt": {"type": "string", "format": "date-time"}
+      },
+      "required": ["proposalId", "offerId", "proposerId", "proposerLabel", "proposerWallet", "proposerReceiveWallet", "proposedWantAmount", "message", "status", "createdAt", "updatedAt"]
+    },
+    "Review": {
+      "title": "Review",
+      "description": "Peer rating left after a P2P trade.",
+      "type": "object",
+      "properties": {
+        "reviewId": {"type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$"},
+        "targetUserId": {"type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$"},
+        "authorId": {"type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$"},
+        "authorLabel": {"type": "string", "minLength": 1, "maxLength": 60},
+        "offerId": {"type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$"},
+        "rating": {"type": "number"},
+        "comment": {"type": "string", "maxLength": 300},
+        "createdAt": {"type": "string", "format": "date-time"}
+      },
+      "required": ["reviewId", "targetUserId", "authorId", "authorLabel", "offerId", "rating", "comment", "createdAt"]
+    },
+    "Report": {
+      "title": "Report",
+      "description": "Abuse or suspicious activity report reviewed by admins.",
+      "type": "object",
+      "properties": {
+        "reportId": {"type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$"},
+        "reporterId": {"type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$"},
+        "reporterLabel": {"type": "string", "minLength": 1, "maxLength": 60},
+        "targetType": {"type": "string", "enum": ["offer", "user"]},
+        "targetId": {"type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$"},
+        "reason": {"type": "string", "minLength": 1, "maxLength": 120},
+        "details": {"type": "string", "maxLength": 500},
+        "status": {"type": "string", "enum": ["open", "resolved", "dismissed"]},
+        "adminNote": {"type": "string", "maxLength": 300},
+        "createdAt": {"type": "string", "format": "date-time"},
+        "updatedAt": {"type": "string", "format": "date-time"}
+      },
+      "required": ["reportId", "reporterId", "reporterLabel", "targetType", "targetId", "reason", "details", "status", "createdAt", "updatedAt"]
+    },
+    "PlatformConfig": {
+      "title": "PlatformConfig",
+      "description": "Global platform commission rates, featured fee, and enabled networks/assets.",
+      "type": "object",
+      "properties": {
+        "feeBps": {"type": "number"},
+        "featuredFeeUsd": {"type": "number"},
+        "enabledNetworks": {"type": "array"},
+        "enabledAssets": {"type": "array"},
+        "updatedAt": {"type": "string", "format": "date-time"}
+      },
+      "required": ["feeBps", "featuredFeeUsd", "enabledNetworks", "enabledAssets", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {"schema": {"$ref": "#/entities/UserProfile"}, "description": "Private user profile and preferences."},
+    "/publicProfiles/{userId}": {"schema": {"$ref": "#/entities/PublicProfile"}, "description": "Public non-PII reputation profile."},
+    "/users/{userId}/balances/{symbol}": {"schema": {"$ref": "#/entities/Balance"}, "description": "Virtual practice balances."},
+    "/users/{userId}/transactions/{txId}": {"schema": {"$ref": "#/entities/Transaction"}, "description": "Immutable virtual ledger."},
+    "/users/{userId}/orders/{orderId}": {"schema": {"$ref": "#/entities/LimitOrder"}, "description": "Virtual limit orders."},
+    "/users/{userId}/wallets/{walletId}": {"schema": {"$ref": "#/entities/ConnectedWallet"}, "description": "Linked external public wallets."},
+    "/users/{userId}/reviews/{reviewId}": {"schema": {"$ref": "#/entities/Review"}, "description": "User reputation reviews."},
+    "/p2pOffers/{offerId}": {"schema": {"$ref": "#/entities/P2pOffer"}, "description": "Global P2P swap offers."},
+    "/p2pOffers/{offerId}/proposals/{proposalId}": {"schema": {"$ref": "#/entities/Proposal"}, "description": "Counter-proposals on a P2P offer."},
+    "/reports/{reportId}": {"schema": {"$ref": "#/entities/Report"}, "description": "Moderation reports."},
+    "/platformConfig/{configId}": {"schema": {"$ref": "#/entities/PlatformConfig"}, "description": "Global platform settings."}
+  }
+}

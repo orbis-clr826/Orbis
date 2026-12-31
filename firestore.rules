@@ -1,0 +1,592 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Core primitives
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isVerifiedOwner(userId) {
+      return isVerified() && request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      return isVerified() && (
+        request.auth.token.email == 'fireboxx510@gmail.com' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isSupportedAsset(sym) {
+      return sym is string && sym in ['BTC', 'ETH', 'BNB', 'SOL', 'USDC', 'POL', 'XRP', 'ADA', 'LINK', 'DOT'];
+    }
+
+    function isP2pAsset(sym) {
+      return sym is string && sym in ['BTC', 'ETH', 'BNB', 'POL', 'SOL', 'USDC'];
+    }
+
+    function isNetwork(net) {
+      return net is string && net in ['ethereum', 'bsc', 'polygon', 'bitcoin', 'solana'];
+    }
+
+    function isValidWalletAddress(addr) {
+      return addr is string && addr.size() >= 20 && addr.size() <= 120 && addr.matches('^[a-zA-Z0-9]+$');
+    }
+
+    function isValidTxHash(hash) {
+      return hash is string && hash.size() >= 40 && hash.size() <= 120 && hash.matches('^[a-zA-Z0-9]+$');
+    }
+
+    function isValidUserProfile(data) {
+      return data.keys().hasAll(['uid', 'displayName', 'preferredCurrency', 'walletInitialized', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'photoURL', 'country', 'bio', 'preferredCurrency', 'walletInitialized', 'isSuspended', 'blockedUserIds', 'createdAt', 'updatedAt'])
+        && isValidId(data.uid)
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120
+        && (!('photoURL' in data) || (data.photoURL is string && data.photoURL.size() <= 500))
+        && (!('country' in data) || (data.country is string && data.country.size() <= 80))
+        && (!('bio' in data) || (data.bio is string && data.bio.size() <= 300))
+        && data.preferredCurrency is string && data.preferredCurrency in ['USD', 'EUR']
+        && data.walletInitialized is bool
+        && (!('isSuspended' in data) || data.isSuspended is bool)
+        && (!('blockedUserIds' in data) || (data.blockedUserIds is list && data.blockedUserIds.size() <= 100 && (data.blockedUserIds.size() == 0 || data.blockedUserIds[0] is string)))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPublicProfile(data) {
+      return data.keys().hasAll(['uid', 'displayName', 'ratingSum', 'ratingCount', 'completedTrades', 'isSuspended', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'country', 'bio', 'ratingSum', 'ratingCount', 'completedTrades', 'isSuspended', 'createdAt', 'updatedAt'])
+        && isValidId(data.uid)
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80
+        && (!('country' in data) || (data.country is string && data.country.size() <= 80))
+        && (!('bio' in data) || (data.bio is string && data.bio.size() <= 240))
+        && data.ratingSum is number && data.ratingSum >= 0 && data.ratingSum <= 1000000
+        && data.ratingCount is number && data.ratingCount >= 0 && data.ratingCount <= 200000
+        && data.completedTrades is number && data.completedTrades >= 0 && data.completedTrades <= 200000
+        && data.isSuspended is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidBalance(data) {
+      return data.keys().hasAll(['symbol', 'ownerId', 'amount', 'updatedAt'])
+        && data.keys().hasOnly(['symbol', 'ownerId', 'amount', 'updatedAt'])
+        && isSupportedAsset(data.symbol)
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.amount is number && data.amount >= 0 && data.amount <= 1000000000
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidTransaction(data) {
+      return data.keys().hasAll(['txId', 'ownerId', 'type', 'fromSymbol', 'fromAmount', 'toSymbol', 'toAmount', 'rate', 'feeUsd', 'createdAt'])
+        && data.keys().hasOnly(['txId', 'ownerId', 'type', 'fromSymbol', 'fromAmount', 'toSymbol', 'toAmount', 'rate', 'feeUsd', 'createdAt'])
+        && isValidId(data.txId)
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.type is string && data.type in ['swap', 'deposit', 'limit_fill', 'limit_cancel']
+        && (
+          (data.type == 'deposit' && data.fromSymbol == 'VIRTUAL' && data.toSymbol == 'USDC' && data.toAmount > 0 && data.toAmount <= 50000) ||
+          (data.type != 'deposit' && isSupportedAsset(data.fromSymbol) && isSupportedAsset(data.toSymbol))
+        )
+        && data.fromAmount is number && data.fromAmount > 0 && data.fromAmount <= 1000000000
+        && data.toAmount is number && data.toAmount > 0 && data.toAmount <= 1000000000
+        && data.rate is number && data.rate > 0 && data.rate <= 1000000000
+        && data.feeUsd is number && data.feeUsd >= 0 && data.feeUsd <= 10000000
+        && data.createdAt is timestamp;
+    }
+
+    function isValidLimitOrder(data) {
+      return data.keys().hasAll(['orderId', 'ownerId', 'fromSymbol', 'fromAmount', 'toSymbol', 'targetRate', 'estimatedToAmount', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['orderId', 'ownerId', 'fromSymbol', 'fromAmount', 'toSymbol', 'targetRate', 'estimatedToAmount', 'status', 'createdAt', 'updatedAt'])
+        && isValidId(data.orderId)
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && isSupportedAsset(data.fromSymbol)
+        && isSupportedAsset(data.toSymbol)
+        && data.fromSymbol != data.toSymbol
+        && data.fromAmount is number && data.fromAmount > 0 && data.fromAmount <= 1000000000
+        && data.targetRate is number && data.targetRate > 0 && data.targetRate <= 1000000000
+        && data.estimatedToAmount is number && data.estimatedToAmount > 0 && data.estimatedToAmount <= 1000000000
+        && data.status is string && data.status in ['open', 'filled', 'cancelled']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidConnectedWallet(data) {
+      return data.keys().hasAll(['walletId', 'ownerId', 'network', 'address', 'label', 'providerName', 'connectionType', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['walletId', 'ownerId', 'network', 'address', 'label', 'providerName', 'connectionType', 'createdAt', 'updatedAt'])
+        && isValidId(data.walletId)
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && isNetwork(data.network)
+        && isValidWalletAddress(data.address)
+        && data.label is string && data.label.size() >= 1 && data.label.size() <= 60
+        && data.providerName is string && data.providerName.size() >= 1 && data.providerName.size() <= 60
+        && data.connectionType is string && data.connectionType in ['injected', 'manual']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidP2pOffer(data) {
+      return data.keys().hasAll(['offerId', 'creatorId', 'creatorLabel', 'offerSymbol', 'offerAmount', 'offerNetwork', 'creatorWallet', 'wantSymbol', 'wantAmount', 'wantNetwork', 'creatorReceiveWallet', 'exchangeRate', 'terms', 'feeBps', 'isFeatured', 'suspiciousFlag', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['offerId', 'creatorId', 'creatorLabel', 'offerSymbol', 'offerAmount', 'offerNetwork', 'creatorWallet', 'wantSymbol', 'wantAmount', 'wantNetwork', 'creatorReceiveWallet', 'exchangeRate', 'terms', 'feeBps', 'isFeatured', 'suspiciousFlag', 'suspiciousReason', 'status', 'counterpartyId', 'counterpartyLabel', 'counterpartyWallet', 'counterpartyReceiveWallet', 'creatorTxHash', 'counterpartyTxHash', 'creatorTxVerified', 'counterpartyTxVerified', 'createdAt', 'updatedAt'])
+        && isValidId(data.offerId)
+        && isValidId(data.creatorId)
+        && data.creatorLabel is string && data.creatorLabel.size() >= 1 && data.creatorLabel.size() <= 60
+        && isP2pAsset(data.offerSymbol)
+        && isP2pAsset(data.wantSymbol)
+        && data.offerSymbol != data.wantSymbol
+        && isNetwork(data.offerNetwork)
+        && isNetwork(data.wantNetwork)
+        && data.offerAmount is number && data.offerAmount > 0 && data.offerAmount <= 1000000000
+        && data.wantAmount is number && data.wantAmount > 0 && data.wantAmount <= 1000000000
+        && data.exchangeRate is number && data.exchangeRate > 0 && data.exchangeRate <= 1000000000
+        && data.terms is string && data.terms.size() <= 500
+        && data.feeBps is number && data.feeBps >= 0 && data.feeBps <= 500
+        && data.isFeatured is bool
+        && data.suspiciousFlag is bool
+        && (!('suspiciousReason' in data) || (data.suspiciousReason is string && data.suspiciousReason.size() <= 200))
+        && isValidWalletAddress(data.creatorWallet)
+        && isValidWalletAddress(data.creatorReceiveWallet)
+        && data.status is string && data.status in ['open', 'escrow_pending', 'completed', 'cancelled', 'disputed']
+        && (!('counterpartyId' in data) || isValidId(data.counterpartyId))
+        && (!('counterpartyLabel' in data) || (data.counterpartyLabel is string && data.counterpartyLabel.size() >= 1 && data.counterpartyLabel.size() <= 60))
+        && (!('counterpartyWallet' in data) || isValidWalletAddress(data.counterpartyWallet))
+        && (!('counterpartyReceiveWallet' in data) || isValidWalletAddress(data.counterpartyReceiveWallet))
+        && (!('creatorTxHash' in data) || isValidTxHash(data.creatorTxHash))
+        && (!('counterpartyTxHash' in data) || isValidTxHash(data.counterpartyTxHash))
+        && (!('creatorTxVerified' in data) || data.creatorTxVerified is bool)
+        && (!('counterpartyTxVerified' in data) || data.counterpartyTxVerified is bool)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidProposal(data) {
+      return data.keys().hasAll(['proposalId', 'offerId', 'proposerId', 'proposerLabel', 'proposerWallet', 'proposerReceiveWallet', 'proposedWantAmount', 'message', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['proposalId', 'offerId', 'proposerId', 'proposerLabel', 'proposerWallet', 'proposerReceiveWallet', 'proposedWantAmount', 'message', 'status', 'createdAt', 'updatedAt'])
+        && isValidId(data.proposalId)
+        && isValidId(data.offerId)
+        && isValidId(data.proposerId)
+        && data.proposerLabel is string && data.proposerLabel.size() >= 1 && data.proposerLabel.size() <= 60
+        && isValidWalletAddress(data.proposerWallet)
+        && isValidWalletAddress(data.proposerReceiveWallet)
+        && data.proposedWantAmount is number && data.proposedWantAmount > 0 && data.proposedWantAmount <= 1000000000
+        && data.message is string && data.message.size() <= 300
+        && data.status is string && data.status in ['open', 'accepted', 'rejected']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidReview(data) {
+      return data.keys().hasAll(['reviewId', 'targetUserId', 'authorId', 'authorLabel', 'offerId', 'rating', 'comment', 'createdAt'])
+        && data.keys().hasOnly(['reviewId', 'targetUserId', 'authorId', 'authorLabel', 'offerId', 'rating', 'comment', 'createdAt'])
+        && isValidId(data.reviewId)
+        && isValidId(data.targetUserId)
+        && isValidId(data.authorId)
+        && data.authorId == request.auth.uid
+        && data.authorId != data.targetUserId
+        && data.authorLabel is string && data.authorLabel.size() >= 1 && data.authorLabel.size() <= 60
+        && isValidId(data.offerId)
+        && data.rating is number && data.rating >= 1 && data.rating <= 5
+        && data.comment is string && data.comment.size() <= 300
+        && data.createdAt is timestamp;
+    }
+
+    function isValidReport(data) {
+      return data.keys().hasAll(['reportId', 'reporterId', 'reporterLabel', 'targetType', 'targetId', 'reason', 'details', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['reportId', 'reporterId', 'reporterLabel', 'targetType', 'targetId', 'reason', 'details', 'status', 'adminNote', 'createdAt', 'updatedAt'])
+        && isValidId(data.reportId)
+        && isValidId(data.reporterId)
+        && data.reporterLabel is string && data.reporterLabel.size() >= 1 && data.reporterLabel.size() <= 60
+        && data.targetType is string && data.targetType in ['offer', 'user']
+        && isValidId(data.targetId)
+        && data.reason is string && data.reason.size() >= 1 && data.reason.size() <= 120
+        && data.details is string && data.details.size() <= 500
+        && data.status is string && data.status in ['open', 'resolved', 'dismissed']
+        && (!('adminNote' in data) || (data.adminNote is string && data.adminNote.size() <= 300))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPlatformConfig(data) {
+      return data.keys().hasAll(['feeBps', 'featuredFeeUsd', 'enabledNetworks', 'enabledAssets', 'updatedAt'])
+        && data.keys().hasOnly(['feeBps', 'featuredFeeUsd', 'enabledNetworks', 'enabledAssets', 'updatedAt'])
+        && data.feeBps is number && data.feeBps >= 0 && data.feeBps <= 500
+        && data.featuredFeeUsd is number && data.featuredFeeUsd >= 0 && data.featuredFeeUsd <= 500
+        && data.enabledNetworks is list && data.enabledNetworks.size() >= 1 && data.enabledNetworks.size() <= 12
+        && data.enabledNetworks[0] is string
+        && data.enabledAssets is list && data.enabledAssets.size() >= 1 && data.enabledAssets.size() <= 20
+        && data.enabledAssets[0] is string
+        && data.updatedAt is timestamp;
+    }
+
+    match /admins/{adminUid} {
+      allow get: if isValidId(adminUid) && (isOwner(adminUid) || isAdmin());
+      allow list, write: if false;
+    }
+
+    match /platformConfig/{configId} {
+      allow get: if isValidId(configId);
+      allow list: if false;
+      allow create, update: if isValidId(configId)
+        && isAdmin()
+        && isValidPlatformConfig(incoming())
+        && incoming().updatedAt == request.time;
+      allow delete: if false;
+    }
+
+    match /publicProfiles/{userId} {
+      allow get: if isValidId(userId);
+      allow list: if true;
+
+      allow create: if isValidId(userId)
+        && isVerifiedOwner(userId)
+        && isValidPublicProfile(incoming())
+        && incoming().uid == userId
+        && incoming().ratingSum == 0
+        && incoming().ratingCount == 0
+        && incoming().completedTrades == 0
+        && incoming().isSuspended == false
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isValidId(userId)
+        && isValidPublicProfile(incoming())
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['isSuspended', 'updatedAt'])) ||
+          (isVerifiedOwner(userId) && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'country', 'bio', 'updatedAt'])) ||
+          (isVerified() && request.auth.uid != userId
+            && incoming().diff(existing()).affectedKeys().hasOnly(['ratingSum', 'ratingCount', 'updatedAt'])
+            && incoming().ratingCount == existing().ratingCount + 1
+            && incoming().ratingSum >= existing().ratingSum + 1
+            && incoming().ratingSum <= existing().ratingSum + 5) ||
+          (isVerified()
+            && incoming().diff(existing()).affectedKeys().hasOnly(['completedTrades', 'updatedAt'])
+            && incoming().completedTrades == existing().completedTrades + 1)
+        );
+
+      allow delete: if false;
+    }
+
+    match /reports/{reportId} {
+      allow get: if isValidId(reportId) && (isAdmin() || (isSignedIn() && resource.data.reporterId == request.auth.uid));
+      allow list: if isAdmin() || (isSignedIn() && resource.data.reporterId == request.auth.uid);
+
+      allow create: if isValidId(reportId)
+        && isVerified()
+        && isValidReport(incoming())
+        && incoming().reportId == reportId
+        && incoming().reporterId == request.auth.uid
+        && incoming().status == 'open'
+        && !('adminNote' in incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isValidId(reportId)
+        && isAdmin()
+        && isValidReport(incoming())
+        && incoming().reportId == existing().reportId
+        && incoming().reporterId == existing().reporterId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'adminNote', 'updatedAt']);
+
+      allow delete: if false;
+    }
+
+    match /p2pOffers/{offerId} {
+      allow get: if isValidId(offerId) && (
+        resource.data.status == 'open' ||
+        isAdmin() ||
+        (isSignedIn() && (resource.data.creatorId == request.auth.uid || resource.data.counterpartyId == request.auth.uid))
+      );
+      allow list: if resource.data.status == 'open' ||
+        isAdmin() ||
+        (isSignedIn() && (resource.data.creatorId == request.auth.uid || resource.data.counterpartyId == request.auth.uid));
+
+      allow create: if isValidId(offerId)
+        && isVerified()
+        && isValidP2pOffer(incoming())
+        && incoming().offerId == offerId
+        && incoming().creatorId == request.auth.uid
+        && incoming().status == 'open'
+        && !('counterpartyId' in incoming())
+        && !('creatorTxHash' in incoming())
+        && !('counterpartyTxHash' in incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isValidId(offerId)
+        && isVerified()
+        && isValidP2pOffer(incoming())
+        && incoming().offerId == existing().offerId
+        && incoming().creatorId == existing().creatorId
+        && incoming().offerSymbol == existing().offerSymbol
+        && incoming().offerAmount == existing().offerAmount
+        && incoming().offerNetwork == existing().offerNetwork
+        && incoming().creatorWallet == existing().creatorWallet
+        && incoming().wantSymbol == existing().wantSymbol
+        && incoming().wantNetwork == existing().wantNetwork
+        && incoming().creatorReceiveWallet == existing().creatorReceiveWallet
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          // Action 1: Creator cancels an open offer
+          (existing().status == 'open'
+            && request.auth.uid == existing().creatorId
+            && incoming().status == 'cancelled'
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])) ||
+          // Action 2: Another user accepts an open offer into escrow_pending
+          (existing().status == 'open'
+            && request.auth.uid != existing().creatorId
+            && incoming().status == 'escrow_pending'
+            && incoming().counterpartyId == request.auth.uid
+            && 'counterpartyLabel' in incoming()
+            && 'counterpartyWallet' in incoming()
+            && 'counterpartyReceiveWallet' in incoming()
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'counterpartyId', 'counterpartyLabel', 'counterpartyWallet', 'counterpartyReceiveWallet', 'updatedAt'])) ||
+          // Action 3: Creator accepts a counter-proposal into escrow_pending
+          (existing().status == 'open'
+            && request.auth.uid == existing().creatorId
+            && incoming().status == 'escrow_pending'
+            && 'counterpartyId' in incoming()
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'wantAmount', 'exchangeRate', 'counterpartyId', 'counterpartyLabel', 'counterpartyWallet', 'counterpartyReceiveWallet', 'updatedAt'])) ||
+          // Action 4: Creator records verified on-chain tx hash
+          (existing().status == 'escrow_pending'
+            && request.auth.uid == existing().creatorId
+            && incoming().diff(existing()).affectedKeys().hasOnly(['creatorTxHash', 'creatorTxVerified', 'status', 'updatedAt'])
+            && (incoming().status == 'escrow_pending' || (incoming().status == 'completed' && incoming().creatorTxVerified == true && existing().counterpartyTxVerified == true))) ||
+          // Action 5: Counterparty records verified on-chain tx hash
+          (existing().status == 'escrow_pending'
+            && request.auth.uid == existing().counterpartyId
+            && incoming().diff(existing()).affectedKeys().hasOnly(['counterpartyTxHash', 'counterpartyTxVerified', 'status', 'updatedAt'])
+            && (incoming().status == 'escrow_pending' || (incoming().status == 'completed' && incoming().counterpartyTxVerified == true && existing().creatorTxVerified == true))) ||
+          // Action 6: Either participant opens a dispute while escrow_pending
+          (existing().status == 'escrow_pending'
+            && (request.auth.uid == existing().creatorId || request.auth.uid == existing().counterpartyId)
+            && incoming().status == 'disputed'
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']))
+        );
+
+      allow delete: if false;
+
+      match /proposals/{proposalId} {
+        allow get: if isValidId(offerId) && isValidId(proposalId) && isSignedIn() && (
+          isAdmin() ||
+          resource.data.proposerId == request.auth.uid ||
+          get(/databases/$(database)/documents/p2pOffers/$(offerId)).data.creatorId == request.auth.uid
+        );
+        allow list: if isSignedIn() && (
+          isAdmin() ||
+          resource.data.proposerId == request.auth.uid ||
+          get(/databases/$(database)/documents/p2pOffers/$(offerId)).data.creatorId == request.auth.uid
+        );
+
+        allow create: if isValidId(offerId)
+          && isValidId(proposalId)
+          && isVerified()
+          && isValidProposal(incoming())
+          && incoming().proposalId == proposalId
+          && incoming().offerId == offerId
+          && incoming().proposerId == request.auth.uid
+          && incoming().status == 'open'
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && get(/databases/$(database)/documents/p2pOffers/$(offerId)).data.status == 'open'
+          && get(/databases/$(database)/documents/p2pOffers/$(offerId)).data.creatorId != request.auth.uid;
+
+        allow update: if isValidId(offerId)
+          && isValidId(proposalId)
+          && isVerified()
+          && isValidProposal(incoming())
+          && existing().status == 'open'
+          && incoming().status in ['accepted', 'rejected']
+          && incoming().proposalId == existing().proposalId
+          && incoming().offerId == existing().offerId
+          && incoming().proposerId == existing().proposerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+          && (
+            get(/databases/$(database)/documents/p2pOffers/$(offerId)).data.creatorId == request.auth.uid ||
+            (request.auth.uid == existing().proposerId && incoming().status == 'rejected')
+          );
+
+        allow delete: if false;
+      }
+    }
+
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+
+      allow create: if isValidId(userId)
+        && isVerifiedOwner(userId)
+        && isValidUserProfile(incoming())
+        && incoming().uid == userId
+        && (!('isSuspended' in incoming()) || incoming().isSuspended == false)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isValidId(userId)
+        && isValidUserProfile(incoming())
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['isSuspended', 'updatedAt'])) ||
+          (isVerifiedOwner(userId) && incoming().diff(existing()).affectedKeys().hasOnly(['preferredCurrency', 'updatedAt'])) ||
+          (isVerifiedOwner(userId) && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoURL', 'country', 'bio', 'updatedAt'])) ||
+          (isVerifiedOwner(userId) && incoming().diff(existing()).affectedKeys().hasOnly(['blockedUserIds', 'updatedAt'])) ||
+          (isVerifiedOwner(userId) && incoming().diff(existing()).affectedKeys().hasOnly(['walletInitialized', 'updatedAt'])
+            && existing().walletInitialized == false
+            && incoming().walletInitialized == true)
+        );
+
+      allow delete: if false;
+
+      match /reviews/{reviewId} {
+        allow get: if isValidId(userId) && isValidId(reviewId);
+        allow list: if true;
+
+        allow create: if isValidId(userId)
+          && isValidId(reviewId)
+          && isVerified()
+          && isValidReview(incoming())
+          && incoming().reviewId == reviewId
+          && incoming().targetUserId == userId
+          && incoming().createdAt == request.time
+          && exists(/databases/$(database)/documents/p2pOffers/$(incoming().offerId));
+
+        allow update, delete: if false;
+      }
+
+      match /wallets/{walletId} {
+        allow get: if isValidId(userId) && isValidId(walletId) && isOwner(userId);
+        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+
+        allow create: if isValidId(userId)
+          && isValidId(walletId)
+          && isVerifiedOwner(userId)
+          && isValidConnectedWallet(incoming())
+          && incoming().walletId == walletId
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+
+        allow update: if isValidId(userId)
+          && isValidId(walletId)
+          && isVerifiedOwner(userId)
+          && isValidConnectedWallet(incoming())
+          && incoming().walletId == existing().walletId
+          && incoming().ownerId == existing().ownerId
+          && incoming().network == existing().network
+          && incoming().address == existing().address
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['label', 'updatedAt']);
+
+        allow delete: if isValidId(userId) && isValidId(walletId) && isVerifiedOwner(userId);
+      }
+
+      match /balances/{symbol} {
+        allow get: if isValidId(userId) && isValidId(symbol) && isOwner(userId);
+        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+
+        allow create: if isValidId(userId)
+          && isValidId(symbol)
+          && isVerifiedOwner(userId)
+          && isValidBalance(incoming())
+          && incoming().symbol == symbol
+          && incoming().updatedAt == request.time;
+
+        allow update: if isValidId(userId)
+          && isValidId(symbol)
+          && isVerifiedOwner(userId)
+          && isValidBalance(incoming())
+          && incoming().symbol == existing().symbol
+          && incoming().ownerId == existing().ownerId
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['amount', 'updatedAt']);
+
+        allow delete: if false;
+      }
+
+      match /transactions/{txId} {
+        allow get: if isValidId(userId) && isValidId(txId) && isOwner(userId);
+        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+
+        allow create: if isValidId(userId)
+          && isValidId(txId)
+          && isVerifiedOwner(userId)
+          && isValidTransaction(incoming())
+          && incoming().txId == txId
+          && incoming().createdAt == request.time;
+
+        allow update, delete: if false;
+      }
+
+      match /orders/{orderId} {
+        allow get: if isValidId(userId) && isValidId(orderId) && isOwner(userId);
+        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+
+        allow create: if isValidId(userId)
+          && isValidId(orderId)
+          && isVerifiedOwner(userId)
+          && isValidLimitOrder(incoming())
+          && incoming().orderId == orderId
+          && incoming().status == 'open'
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+
+        allow update: if isValidId(userId)
+          && isValidId(orderId)
+          && isVerifiedOwner(userId)
+          && isValidLimitOrder(incoming())
+          && existing().status == 'open'
+          && incoming().status in ['filled', 'cancelled']
+          && incoming().orderId == existing().orderId
+          && incoming().ownerId == existing().ownerId
+          && incoming().fromSymbol == existing().fromSymbol
+          && incoming().toSymbol == existing().toSymbol
+          && incoming().fromAmount == existing().fromAmount
+          && incoming().targetRate == existing().targetRate
+          && incoming().estimatedToAmount == existing().estimatedToAmount
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']);
+
+        allow delete: if false;
+      }
+    }
+  }
+}
